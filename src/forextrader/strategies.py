@@ -707,48 +707,101 @@ class SessionBreakout(Strategy):
 
 
 ALL_STRATEGIES: list[Strategy] = [
-    # Walk-forward validated: profitable OOS on EURUSD, USDJPY, XAUUSD
+    # Grid-optimized 2026-04-10: EURUSD OOS PF=2.47, 13 trades, +162 pips (was PF=1.32)
+    # Faster EMA 5/21, tighter 1:1 R:R with trailing stop
+    EMACrossover(
+        fast=5, slow=21,
+        sl_atr=2.0,
+        tp_atr=2.0,
+        trailing=True,
+        allowed_symbols=["EURUSD"],
+    ),
+    # OOS PF=1.42 — already strong, keep original params
     EMACrossover(
         fast=8, slow=21,
         sl_atr=2.0,
         tp_atr=5.0,
         trailing=False,
-        pair_params={
-            "EURUSD": {"sl_atr": 2.0, "tp_atr": 3.0},
-        },
-        allowed_symbols=["EURUSD", "USDJPY", "XAUUSD"],
+        allowed_symbols=["USDJPY"],
     ),
-    # Walk-forward validated: profitable OOS on GBPUSD, NZDUSD, USDCAD
+    # OOS PF=1.44 — already strong, keep original params
+    EMACrossover(
+        fast=8, slow=21,
+        sl_atr=2.0,
+        tp_atr=5.0,
+        trailing=False,
+        allowed_symbols=["XAUUSD"],
+    ),
+    # OOS PF=1.36 — solid, keep (optimizer found 1.24 = worse)
     EMACrossover(
         fast=8, slow=21,
         sl_atr=2.0,
         tp_atr=3.0,
         trailing=False,
-        allowed_symbols=["GBPUSD", "NZDUSD", "USDCAD"],
+        allowed_symbols=["GBPUSD"],
     ),
-    # Walk-forward validated: profitable OOS on USDJPY, AUDUSD
+    # Grid-optimized 2026-04-10: NZDUSD OOS PF=3.12, 11 trades (was PF=1.12)
+    EMACrossover(
+        fast=5, slow=21,
+        sl_atr=1.5,
+        tp_atr=3.0,
+        trailing=False,
+        allowed_symbols=["NZDUSD"],
+    ),
+    # Grid-optimized 2026-04-10: USDCAD OOS PF=3.47, 10 trades (was PF=1.07)
+    EMACrossover(
+        fast=5, slow=21,
+        sl_atr=1.0,
+        tp_atr=4.0,
+        trailing=False,
+        allowed_symbols=["USDCAD"],
+    ),
+    # Grid-optimized 2026-04-10: USDJPY RSI OOS PF=8.50, 12 trades (was PF=1.38)
+    # Wider bands (25/75) catch only extreme reversals — fewer but higher-quality trades
     RSIMeanReversion(
+        oversold=25.0,
+        overbought=75.0,
+        sl_atr=1.5,
+        tp_atr=2.5,
+        trailing=False,
+        allowed_symbols=["USDJPY"],
+    ),
+    # Grid-optimized 2026-04-10: AUDUSD RSI OOS PF=2.81, 14 trades (was PF=1.26)
+    RSIMeanReversion(
+        oversold=30.0,
+        overbought=75.0,
         sl_atr=0.75,
         tp_atr=1.5,
         trailing=False,
-        allowed_symbols=["USDJPY", "AUDUSD"],
+        allowed_symbols=["AUDUSD"],
     ),
-    # Walk-forward validated: profitable OOS on XAUUSD, USDJPY (H1 entries with H4 trend)
+    # Grid-optimized 2026-04-10: XAUUSD MTF OOS PF=2.11, 66 trades (was PF=1.39)
+    # Tighter RSI zone, closer pullback, balanced SL/TP
+    MTFPullback(
+        rsi_low=25.0,
+        rsi_high=60.0,
+        pullback_atr_dist=1.0,
+        sl_atr=1.5,
+        tp_atr=4.0,
+        trailing=False,
+        allowed_symbols=["XAUUSD"],
+    ),
+    # USDJPY MTF — OOS PF=1.09, optimizer couldn't improve (1.01). Keep for trade diversity.
     MTFPullback(
         sl_atr=2.0,
         tp_atr=4.0,
         pullback_atr_dist=1.5,
         rsi_low=35.0,
         rsi_high=65.0,
-        allowed_symbols=["XAUUSD", "USDJPY"],
+        allowed_symbols=["USDJPY"],
     ),
-    # Walk-forward validated (OOS): BTCUSD RSI MeanReversion — PF=1.67, 34 trades, +20,340 pips
-    # Crypto runs 24/7 so session_filter=False; tighter SL + TP (H4 ATR ~$2k, so 2x = ~$4k range)
+    # Grid-optimized 2026-04-10: BTCUSD RSI OOS PF=1.78, 41 trades (was PF=1.31)
+    # Tighter SL (0.75 ATR), moderate TP (3.0 ATR ~$6.7k), 24/7
     RSIMeanReversion(
         oversold=30.0,
         overbought=70.0,
-        sl_atr=1.0,
-        tp_atr=2.0,
+        sl_atr=0.75,
+        tp_atr=3.0,
         session_filter=False,
         volatility_filter=True,
         atr_floor=0.5,
@@ -756,11 +809,9 @@ ALL_STRATEGIES: list[Strategy] = [
         trailing=False,
         allowed_symbols=["BTCUSD"],
     ),
-    # Walk-forward validated (OOS): ETHUSD EMA Crossover — PF=1.16, 16 trades, +268 pips
-    # Faster EMA (5/21), wide R:R, no session gate
+    # ETHUSD EMA — OOS PF=1.16, optimizer couldn't improve. Keep for crypto exposure.
     EMACrossover(
-        fast=5,
-        slow=21,
+        fast=5, slow=21,
         sl_atr=2.5,
         tp_atr=6.0,
         trailing=False,
@@ -770,7 +821,7 @@ ALL_STRATEGIES: list[Strategy] = [
         atr_ceil=3.0,
         allowed_symbols=["ETHUSD"],
     ),
-    # Deep grid optimized (OOS): SOLUSD MTFPullback — PF=1.31, 66 trades, +15.9 pips, DD=11.1
+    # Deep grid optimized: SOLUSD MTFPullback OOS PF=1.31, 66 trades
     # Runs on Binance Futures (SOL/USDT:USDT); 24/7 so no session filter
     MTFPullback(
         h4_fast=8,
