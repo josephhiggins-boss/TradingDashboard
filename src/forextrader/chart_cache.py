@@ -10,7 +10,7 @@ from typing import Any
 
 import pandas as pd
 
-from forextrader import mt5_bridge
+from forextrader import broker
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ def symbols_for_chart_cache(cfg_symbols: list[str], paper: Any = None) -> list[s
         add(s)
 
     try:
-        for pos in mt5_bridge.positions_get():
+        for pos in broker.positions_get():
             sym = pos.get("symbol")
             if sym:
                 add(str(sym))
@@ -67,7 +67,7 @@ def write_m15_chart_cache(data_dir: Path, symbols: list[str], count: int = 2000)
 
     for symbol in symbols:
         try:
-            df = mt5_bridge.get_rates(symbol, timeframe="M15", count=count)
+            df = broker.get_rates(symbol, timeframe="M15", count=count)
         except Exception:  # noqa: BLE001
             log.debug("chart_cache: get_rates failed for %s", symbol, exc_info=True)
             continue

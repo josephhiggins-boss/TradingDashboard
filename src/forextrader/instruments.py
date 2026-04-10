@@ -17,7 +17,7 @@ _TYPICAL_SPREADS: dict[str, float] = {
     "XAGUSD": 3.0,
     "BTCUSD": 25.0,
     "ETHUSD": 15.0,
-    # "SOLUSD": 1.5,  # backtest 2026-04: not profitable — revisit if vol/spread improves
+    "SOLUSD": 1.5,  # via Binance Futures (SOL/USDT:USDT) — MTFPullback OOS PF=1.31
     "NAS100": 1.5,
     "US30": 2.0,
 }

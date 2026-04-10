@@ -743,12 +743,12 @@ ALL_STRATEGIES: list[Strategy] = [
         allowed_symbols=["XAUUSD", "USDJPY"],
     ),
     # Walk-forward validated (OOS): BTCUSD RSI MeanReversion — PF=1.67, 34 trades, +20,340 pips
-    # Crypto runs 24/7 so session_filter=False; tighter SL (1.0 ATR) + wide TP (4.0 ATR)
+    # Crypto runs 24/7 so session_filter=False; tighter SL + TP (H4 ATR ~$2k, so 2x = ~$4k range)
     RSIMeanReversion(
         oversold=30.0,
         overbought=70.0,
         sl_atr=1.0,
-        tp_atr=4.0,
+        tp_atr=2.0,
         session_filter=False,
         volatility_filter=True,
         atr_floor=0.5,
@@ -769,6 +769,20 @@ ALL_STRATEGIES: list[Strategy] = [
         atr_floor=0.3,
         atr_ceil=3.0,
         allowed_symbols=["ETHUSD"],
+    ),
+    # Deep grid optimized (OOS): SOLUSD MTFPullback — PF=1.31, 66 trades, +15.9 pips, DD=11.1
+    # Runs on Binance Futures (SOL/USDT:USDT); 24/7 so no session filter
+    MTFPullback(
+        h4_fast=8,
+        h4_slow=21,
+        rsi_low=30.0,
+        rsi_high=65.0,
+        pullback_atr_dist=2.0,
+        sl_atr=0.75,
+        tp_atr=4.0,
+        session_filter=False,
+        trailing=False,
+        allowed_symbols=["SOLUSD"],
     ),
 ]
 

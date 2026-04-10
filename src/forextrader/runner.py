@@ -18,7 +18,7 @@ from rich.logging import RichHandler
 from ta.momentum import RSIIndicator
 from ta.trend import EMAIndicator
 
-from forextrader import mt5_bridge
+from forextrader import broker, mt5_bridge, binance_bridge
 from forextrader.commands import CommandHandler
 from forextrader.config import Config, load_config
 from forextrader.executor import Executor
@@ -272,8 +272,8 @@ def _write_conditions(
                     "bias": bias,
                 }
 
-            h4_df = mt5_bridge.get_rates(sym, timeframe="H4", count=300)
-            h1_df = mt5_bridge.get_rates(sym, timeframe="H1", count=500)
+            h4_df = broker.get_rates(sym, timeframe="H4", count=300)
+            h1_df = broker.get_rates(sym, timeframe="H1", count=500)
 
             # Compute regime directly from H4 data (not dependent on signals)
             if h4_df is not None and not h4_df.empty and len(h4_df) > 220:
@@ -366,15 +366,38 @@ def run() -> None:
         cmd_handler.start()
         log.info("Telegram notifications + commands enabled")
 
-    if not mt5_bridge.connect(cfg.mt5_login, cfg.mt5_password, cfg.mt5_server, cfg.mt5_path):
-        console.print("[red]Failed to connect to MetaTrader 5[/red]")
-        if tg:
-            tg.notify_error("Failed to connect to MT5")
-            tg.close()
-        return
+    # Configure broker routing from config
+    broker.configure(cfg.binance_symbols)
 
-    for sym in cfg.symbols:
-        mt5_bridge.symbol_select(sym)
+    # Connect MT5 for forex/metals/indices symbols
+    mt5_symbols = [s for s in cfg.symbols if not broker.is_binance_symbol(s)]
+    if mt5_symbols:
+        if not mt5_bridge.connect(cfg.mt5_login, cfg.mt5_password, cfg.mt5_server, cfg.mt5_path):
+            console.print("[red]Failed to connect to MetaTrader 5[/red]")
+            if tg:
+                tg.notify_error("Failed to connect to MT5")
+                tg.close()
+            return
+        for sym in mt5_symbols:
+            mt5_bridge.symbol_select(sym)
+
+    # Connect Binance for crypto symbols (SOLUSD etc.)
+    binance_symbols = [s for s in cfg.symbols if broker.is_binance_symbol(s)]
+    if binance_symbols and cfg.binance_api_key:
+        if not binance_bridge.connect(cfg.binance_api_key, cfg.binance_secret, cfg.binance_testnet):
+            console.print("[red]Failed to connect to Binance Futures[/red]")
+            if tg:
+                tg.notify_error("Failed to connect to Binance Futures")
+            # Remove Binance symbols but continue with MT5
+            cfg.symbols = mt5_symbols
+            binance_symbols = []
+        else:
+            mode_str = "TESTNET" if cfg.binance_testnet else "LIVE"
+            console.print(f"  Binance Futures: [bold]{mode_str}[/bold] | Symbols: {', '.join(binance_symbols)}")
+    elif binance_symbols:
+        log.warning("Binance symbols configured but BINANCE_API_KEY not set — skipping: %s", binance_symbols)
+        cfg.symbols = mt5_symbols
+        binance_symbols = []
 
     executor = Executor(cfg)
     paper = PaperTracker(ledger) if cfg.demo else None
@@ -469,7 +492,7 @@ def run() -> None:
                         pnl_usd = pnl * pip_value_per_lot(pos.symbol) * pos.lot_size
                         prop_guard.record_trade(pnl_usd, won=(outcome == "tp"))
                     if tg:
-                        bal = mt5_bridge.account_info().get("balance", 0) if not cfg.demo else 100_000.0
+                        bal = broker.account_info(pos.symbol).get("balance", 0) if not cfg.demo else 100_000.0
                         tg.notify_close(pos, outcome, pnl, balance=bal)
                     last_signal.pop(pos.symbol, None)
 
@@ -534,13 +557,15 @@ def run() -> None:
                 for tf, strats in strategies_by_tf.items():
                     if total_open >= cfg.max_concurrent:
                         break
+                    if symbol in paper_open:
+                        break
 
-                    df = mt5_bridge.get_rates(symbol, timeframe=tf, count=500)
+                    df = broker.get_rates(symbol, timeframe=tf, count=500)
 
                     if tf == "H1":
                         has_mtf = any(isinstance(s, MTFPullback) for s in strats)
                         if has_mtf and symbol not in h4_cache:
-                            h4_df = mt5_bridge.get_rates(symbol, timeframe="H4", count=300)
+                            h4_df = broker.get_rates(symbol, timeframe="H4", count=300)
                             if not h4_df.empty and len(h4_df) > 210:
                                 from ta.trend import EMAIndicator
                                 h4_df = h4_df.copy()
@@ -578,6 +603,8 @@ def run() -> None:
                             open_sides[p.symbol] = p.side
 
                     for strat in strats:
+                        if symbol in paper_open:
+                            break
                         sig = strat.analyze(df, symbol)
                         if sig is None:
                             continue
@@ -742,6 +769,8 @@ def run() -> None:
             _sleep_interruptible(poll_interval)
     finally:
         mt5_bridge.disconnect()
+        if binance_bridge.is_connected():
+            binance_bridge.disconnect()
         supervisor.close()
         sentiment.close()
         if cmd_handler:

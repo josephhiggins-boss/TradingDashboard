@@ -29,7 +29,7 @@ class Config(BaseModel):
 
     symbols: list[str] = Field(default_factory=lambda: [
         "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD",
-        "BTCUSD", "ETHUSD",
+        "BTCUSD", "ETHUSD", "SOLUSD",
     ])
     risk_per_trade: float = 0.01
     lot_size: float = 0.01
@@ -43,6 +43,13 @@ class Config(BaseModel):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     openai_api_key: str = ""
+
+    # Binance Futures (for SOLUSD and optionally other crypto)
+    binance_api_key: str = ""
+    binance_secret: str = ""
+    binance_testnet: bool = True
+    # Symbols routed to Binance instead of MT5
+    binance_symbols: list[str] = Field(default_factory=lambda: ["SOLUSD"])
 
     news_buffer_before_hours: float = 4.0
     news_buffer_after_hours: float = 1.0
@@ -97,7 +104,7 @@ def load_config() -> Config:
 
     raw_symbols = os.environ.get(
         "SYMBOLS",
-        "EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,USDCAD,XAUUSD,BTCUSD,ETHUSD",
+        "EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,USDCAD,XAUUSD,BTCUSD,ETHUSD,SOLUSD",
     ).strip()
     symbols = [s.strip() for s in raw_symbols.split(",") if s.strip()]
 
@@ -116,6 +123,14 @@ def load_config() -> Config:
         telegram_bot_token=os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_chat_id=os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
         openai_api_key=os.environ.get("OPENAI_API_KEY", "").strip(),
+        binance_api_key=os.environ.get("BINANCE_API_KEY", "").strip(),
+        binance_secret=os.environ.get("BINANCE_SECRET", "").strip(),
+        binance_testnet=os.environ.get("BINANCE_TESTNET", "true").strip().lower() in ("true", "1", "yes"),
+        binance_symbols=[
+            s.strip()
+            for s in os.environ.get("BINANCE_SYMBOLS", "SOLUSD").split(",")
+            if s.strip()
+        ],
         news_buffer_before_hours=float(os.environ.get("NEWS_BUFFER_BEFORE_HOURS", "4.0")),
         news_buffer_after_hours=float(os.environ.get("NEWS_BUFFER_AFTER_HOURS", "1.0")),
         prop_firm_mode=os.environ.get("PROP_FIRM_MODE", "false").strip().lower() in ("true", "1", "yes"),

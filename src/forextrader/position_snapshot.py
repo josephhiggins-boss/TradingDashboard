@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from forextrader import mt5_bridge
+from forextrader import broker
+from forextrader import mt5_bridge  # snapshots_from_mt5 needs raw MT5 constants
 from forextrader.instruments import get_pip_size
 from forextrader.strategies import Side
 
@@ -117,10 +118,48 @@ def snapshots_from_mt5() -> list[PositionView]:
     return out
 
 
+def snapshots_from_binance() -> list[PositionView]:
+    """Build views from Binance Futures positions."""
+    from forextrader import binance_bridge
+    if not binance_bridge.is_connected():
+        return []
+    raw = binance_bridge.positions_get()
+    out: list[PositionView] = []
+    for p in raw:
+        typ = int(p.get("type") or 0)
+        side = Side.BUY.value if typ == 0 else Side.SELL.value
+        t_open = p.get("time") or 0
+        opened = ""
+        if t_open:
+            opened = datetime.fromtimestamp(int(t_open), tz=timezone.utc).isoformat()
+        comment = str(p.get("comment") or "")
+        out.append(
+            PositionView(
+                ticket=int(p.get("ticket") or 0),
+                ledger_id=None,
+                symbol=str(p["symbol"]),
+                side=side,
+                volume=float(p["volume"]),
+                entry=float(p["price_open"]),
+                sl=float(p.get("sl") or 0),
+                tp=float(p.get("tp") or 0),
+                strategy=_strategy_from_comment(comment),
+                is_demo=False,
+                magic=int(p.get("magic") or MAGIC),
+                comment=comment,
+                opened_at=opened,
+            )
+        )
+    return out
+
+
 def snapshots_for_runner(demo: bool, paper: Any | None) -> list[PositionView]:
     if demo and paper is not None:
         return snapshots_from_paper(paper)
-    return snapshots_from_mt5()
+    # Merge MT5 + Binance live positions
+    result = snapshots_from_mt5()
+    result.extend(snapshots_from_binance())
+    return result
 
 
 def open_positions_for_dashboard(demo: bool, paper: Any | None) -> list[dict[str, Any]]:
@@ -128,7 +167,7 @@ def open_positions_for_dashboard(demo: bool, paper: Any | None) -> list[dict[str
     views = snapshots_for_runner(demo, paper)
     out: list[dict[str, Any]] = []
     for v in views:
-        tick = mt5_bridge.get_tick(v.symbol)
+        tick = broker.get_tick(v.symbol)
         if tick is None:
             continue
         bid, ask = tick["bid"], tick["ask"]
@@ -173,7 +212,7 @@ def open_positions_for_dashboard(demo: bool, paper: Any | None) -> list[dict[str
 
 def h1_bar_time(symbol: str) -> Any:
     """Latest closed H1 bar open time (index), or None."""
-    df = mt5_bridge.get_rates(symbol, "H1", 3)
+    df = broker.get_rates(symbol, "H1", 3)
     if df is None or df.empty:
         return None
     return df.index[-1]

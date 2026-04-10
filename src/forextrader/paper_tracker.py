@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from forextrader import mt5_bridge
+from forextrader import broker
 from forextrader.instruments import get_pip_size
 from forextrader.ledger import Ledger
 from forextrader.strategies import Side, Signal
@@ -150,7 +150,7 @@ class PaperTracker:
         closed: list[tuple[PaperPosition, str, float]] = []
 
         for pos in list(self._positions.values()):
-            tick = mt5_bridge.get_tick(pos.symbol)
+            tick = broker.get_tick(pos.symbol)
             if tick is None:
                 continue
 
@@ -199,7 +199,7 @@ class PaperTracker:
         if pos is None or fraction <= 0 or fraction >= 1:
             return None
 
-        tick = mt5_bridge.get_tick(pos.symbol)
+        tick = broker.get_tick(pos.symbol)
         if tick is None:
             return None
         bid, ask = tick["bid"], tick["ask"]
@@ -231,7 +231,7 @@ class PaperTracker:
         pos = self._positions.get(pos_id)
         if pos is None:
             return None
-        tick = mt5_bridge.get_tick(pos.symbol)
+        tick = broker.get_tick(pos.symbol)
         if tick is None:
             return None
         bid, ask = tick["bid"], tick["ask"]
@@ -269,7 +269,7 @@ class PaperTracker:
         """Get unrealized P&L for all open positions."""
         result = []
         for pos in self._positions.values():
-            tick = mt5_bridge.get_tick(pos.symbol)
+            tick = broker.get_tick(pos.symbol)
             if tick is None:
                 continue
             bid, ask = tick["bid"], tick["ask"]

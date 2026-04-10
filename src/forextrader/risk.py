@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from forextrader import mt5_bridge
+from forextrader import broker
 from forextrader.config import Config
 from forextrader.instruments import get_pip_size, get_contract_size, is_crypto_symbol, pip_value_per_lot
 from forextrader.strategies import Signal
@@ -25,7 +25,7 @@ def calculate_lot_size(signal: Signal, cfg: Config) -> float:
     Falls back to cfg.lot_size if calculation fails.
     """
     try:
-        account = mt5_bridge.account_info()
+        account = broker.account_info(signal.symbol)
         balance = account.get("balance", 0)
         if balance <= 0:
             return cfg.lot_size
@@ -36,7 +36,7 @@ def calculate_lot_size(signal: Signal, cfg: Config) -> float:
         if sl_distance <= 0:
             return cfg.lot_size
 
-        info = mt5_bridge.symbol_info(signal.symbol)
+        info = broker.symbol_info(signal.symbol)
         if info is None:
             return cfg.lot_size
 
@@ -118,7 +118,7 @@ def count_open_crypto_positions(cfg: Config, paper: Any | None) -> int:
             if is_crypto_symbol(p.symbol):
                 n += 1
         return n
-    for p in mt5_bridge.positions_get():
+    for p in broker.positions_get():
         if is_crypto_symbol(str(p.get("symbol", ""))):
             n += 1
     return n
@@ -126,7 +126,7 @@ def count_open_crypto_positions(cfg: Config, paper: Any | None) -> int:
 
 def check_max_positions(cfg: Config, max_per_symbol: int = 1) -> dict[str, int]:
     """Return count of open positions per symbol."""
-    positions = mt5_bridge.positions_get()
+    positions = broker.positions_get()
     counts: dict[str, int] = {}
     for p in positions:
         sym = p.get("symbol", "")

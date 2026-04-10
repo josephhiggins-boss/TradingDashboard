@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from forextrader import mt5_bridge
+from forextrader import broker
 from forextrader.strategies import Side
 
 log = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ class ValidatedAction:
 
 
 def clamp_price(symbol: str, price: float) -> float:
-    info = mt5_bridge.symbol_info(symbol)
+    info = broker.symbol_info(symbol)
     if not info:
         return round(price, 5)
     d = int(info["digits"])
@@ -30,7 +30,7 @@ def clamp_price(symbol: str, price: float) -> float:
 
 
 def _stops_distance(symbol: str) -> float:
-    info = mt5_bridge.symbol_info(symbol)
+    info = broker.symbol_info(symbol)
     if not info:
         return 0.0
     pt = float(info["point"])
@@ -53,7 +53,7 @@ def validate_sl_tp(
     if sl is None and tp is None:
         return None, None, ""
 
-    info = mt5_bridge.symbol_info(symbol)
+    info = broker.symbol_info(symbol)
     if not info:
         return sl, tp, ""
 

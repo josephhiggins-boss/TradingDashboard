@@ -12,7 +12,7 @@ from typing import Any
 
 import pandas as pd
 
-from forextrader import mt5_bridge
+from forextrader import broker
 from forextrader.config import Config
 from forextrader.executor import Executor
 from forextrader.llm_position_advisor import LLMPositionAdvisor
@@ -145,14 +145,14 @@ class PositionMonitor:
             if not self._rate_limit_global(now):
                 break
 
-            tick = mt5_bridge.get_tick(pos.symbol)
+            tick = broker.get_tick(pos.symbol)
             if tick is None:
                 continue
             bid, ask = tick["bid"], tick["ask"]
             pnl_pips = pos.pnl_pips(bid, ask)
 
             if pos.symbol not in h4_cache:
-                h4_df = mt5_bridge.get_rates(pos.symbol, "H4", 220)
+                h4_df = broker.get_rates(pos.symbol, "H4", 220)
                 if h4_df is not None and len(h4_df) > 200:
                     h4_cache[pos.symbol] = self._regime.detect(h4_df).value
                 else:
@@ -161,7 +161,7 @@ class PositionMonitor:
 
             macro = self._macro_block()
 
-            df_h1 = mt5_bridge.get_rates(
+            df_h1 = broker.get_rates(
                 pos.symbol, "H1", max(500, self._cfg.sl_tp_lookback_bars + 50)
             )
             bars = _bars_summary_from_df(df_h1)
