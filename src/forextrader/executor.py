@@ -96,3 +96,15 @@ class Executor:
             "type_filling": mt5.ORDER_FILLING_IOC,
         }
         return mt5_bridge.order_send(request)
+
+    def modify_sltp(self, symbol: str, ticket: int, sl: float, tp: float) -> dict[str, Any] | None:
+        """Update SL/TP on an open position."""
+        info = mt5_bridge.symbol_info(symbol)
+        if info is None:
+            log.error("modify_sltp: no symbol info for %s", symbol)
+            return None
+        digits = int(info["digits"])
+        sl_r = round(sl, digits)
+        tp_r = round(tp, digits)
+        log.info("Modify SL/TP %s #%d sl=%s tp=%s", symbol, ticket, sl_r, tp_r)
+        return mt5_bridge.position_modify_sltp(symbol, ticket, sl_r, tp_r)

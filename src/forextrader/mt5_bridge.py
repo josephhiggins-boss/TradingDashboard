@@ -106,6 +106,17 @@ def get_rates_range(
     return df
 
 
+def symbol_select(symbol: str) -> bool:
+    """Enable a symbol in Market Watch so data can be fetched."""
+    mt5 = _get_mt5()
+    ok = mt5.symbol_select(symbol, True)
+    if ok:
+        log.debug("Symbol %s enabled in Market Watch", symbol)
+    else:
+        log.warning("Failed to select symbol %s: %s", symbol, mt5.last_error())
+    return bool(ok)
+
+
 def symbol_info(symbol: str) -> dict[str, Any] | None:
     """Get symbol info (point, digits, trade contract size, etc.)."""
     mt5 = _get_mt5()
@@ -150,3 +161,16 @@ def order_send(request: dict[str, Any]) -> dict[str, Any] | None:
     if res.get("retcode") != mt5.TRADE_RETCODE_DONE:
         log.error("Order failed: retcode=%s comment=%s", res.get("retcode"), res.get("comment"))
     return res
+
+
+def position_modify_sltp(symbol: str, ticket: int, sl: float, tp: float) -> dict[str, Any] | None:
+    """Modify stop loss and take profit on an open position (TRADE_ACTION_SLTP)."""
+    mt5 = _get_mt5()
+    request = {
+        "action": mt5.TRADE_ACTION_SLTP,
+        "symbol": symbol,
+        "position": ticket,
+        "sl": sl,
+        "tp": tp,
+    }
+    return order_send(request)
