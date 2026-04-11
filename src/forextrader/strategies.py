@@ -716,30 +716,22 @@ ALL_STRATEGIES: list[Strategy] = [
         trailing=True,
         allowed_symbols=["EURUSD"],
     ),
-    # OOS PF=1.42 — already strong, keep original params
+    # Re-optimized 2026-04-11: USDJPY EMA prior params had bootstrap floor 0.47.
+    # New grid (800 combos, IS PF >= 1.2 + OOS PF >= 1.3 guard) produced:
+    # fast=3, slow=21, sl=3.0, tp=5.0 → IS PF 1.29 (24t), OOS PF 2.23 (13t).
+    # Small OOS n, flag for bootstrap on next pass.
     EMACrossover(
-        fast=8, slow=21,
-        sl_atr=2.0,
+        fast=3, slow=21,
+        sl_atr=3.0,
         tp_atr=5.0,
         trailing=False,
         allowed_symbols=["USDJPY"],
     ),
-    # OOS PF=1.44 — already strong, keep original params
-    EMACrossover(
-        fast=8, slow=21,
-        sl_atr=2.0,
-        tp_atr=5.0,
-        trailing=False,
-        allowed_symbols=["XAUUSD"],
-    ),
-    # OOS PF=1.36 — solid, keep (optimizer found 1.24 = worse)
-    EMACrossover(
-        fast=8, slow=21,
-        sl_atr=2.0,
-        tp_atr=3.0,
-        trailing=False,
-        allowed_symbols=["GBPUSD"],
-    ),
+    # XAUUSD EMA removed 2026-04-11: bootstrap revealed PF 0.77 on fresh OOS,
+    # floor 0.13, P(PF<1)=62%. Net-losing.
+    # GBPUSD EMA removed 2026-04-11: bootstrap floor 0.50. Re-optimization
+    # grid (800 combos with IS+OOS guard) found ZERO robust combos — not a
+    # tuning problem, the symbol has no robust EMA edge in current market.
     # Grid-optimized 2026-04-10: NZDUSD OOS PF=3.12, 11 trades (was PF=1.12)
     EMACrossover(
         fast=5, slow=21,
@@ -786,15 +778,9 @@ ALL_STRATEGIES: list[Strategy] = [
         trailing=False,
         allowed_symbols=["XAUUSD"],
     ),
-    # USDJPY MTF — OOS PF=1.09, optimizer couldn't improve (1.01). Keep for trade diversity.
-    MTFPullback(
-        sl_atr=2.0,
-        tp_atr=4.0,
-        pullback_atr_dist=1.5,
-        rsi_low=35.0,
-        rsi_high=65.0,
-        allowed_symbols=["USDJPY"],
-    ),
+    # USDJPY MTF removed 2026-04-11: bootstrap revealed PF 0.93 on fresh OOS,
+    # floor 0.55, P(PF<1)=61%. Net-losing. Previously kept "for diversity" but
+    # diversity isn't worth negative expectancy.
     # Grid-optimized 2026-04-10: BTCUSD RSI OOS PF=1.78, 41 trades (was PF=1.31)
     # Tighter SL (0.75 ATR), moderate TP (3.0 ATR ~$6.7k), 24/7
     RSIMeanReversion(

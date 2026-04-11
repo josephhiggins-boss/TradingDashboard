@@ -27,8 +27,10 @@ from forextrader.strategies import EMACrossover, RSIMeanReversion, MTFPullback
 BARS_H4 = 5000
 BARS_H1 = 20000
 TRAIN_RATIO = 0.67
-MIN_PF = 1.3
-MIN_TRADES_OOS = 15  # want frequent trades
+MIN_PF = 1.3          # OOS profit factor threshold
+MIN_IS_PF = 1.2       # guard against selection bias — require IS to also be profitable
+MIN_TRADES_OOS = 15   # want frequent trades
+MIN_TRADES_IS = 20    # IS should also have enough trades to be meaningful
 
 # ── New symbol candidates + H1 expansions ────────────────────────────
 TARGETS = [
@@ -179,10 +181,17 @@ def main():
             except Exception:
                 continue
             oos = wf["out_of_sample"]
+            is_ = wf["in_sample"]
             t = oos["trades"]
             pf = oos["profit_factor"]
             pnl = oos["total_pnl"]
+            is_t = is_["trades"]
+            is_pf = is_["profit_factor"]
+            # Require BOTH IS and OOS to pass. IS PF < 1.0 = lost money in training;
+            # any "win" OOS is almost certainly selection bias from the grid.
             if t < MIN_TRADES_OOS or pf < MIN_PF:
+                continue
+            if is_t < MIN_TRADES_IS or is_pf < MIN_IS_PF:
                 continue
             # Score: PF * sqrt(trades) — rewards both quality and frequency
             import math
