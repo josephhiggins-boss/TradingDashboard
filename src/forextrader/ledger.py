@@ -210,6 +210,18 @@ class Ledger:
             )
         self._conn.commit()
 
+    def closed_trades_for_equity(self) -> list[dict[str, Any]]:
+        """Closed trades with the fields needed to convert pnl_pips -> USD.
+
+        Used by PaperTracker.mark_to_market_usd() for circuit-breaker
+        equity calculation. Returns only closed trades with a realized pnl.
+        """
+        rows = self._conn.execute(
+            "SELECT symbol, lot_size, pnl, realized_partial_pnl "
+            "FROM trades WHERE status = 'closed' AND pnl IS NOT NULL"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def open_positions(self) -> list[dict[str, Any]]:
         rows = self._conn.execute(
             "SELECT * FROM trades WHERE status = 'open' AND side != 'CLOSE' ORDER BY id ASC"

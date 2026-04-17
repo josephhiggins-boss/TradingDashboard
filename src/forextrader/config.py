@@ -43,6 +43,12 @@ class Config(BaseModel):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     openai_api_key: str = ""
+    anthropic_api_key: str = ""
+
+    # Claude portfolio risk agent (writes data/risk_config.json consumed by runner)
+    risk_agent_enabled: bool = True
+    risk_agent_model: str = "claude-opus-4-6"
+    risk_agent_max_tokens: int = 4096
 
     # Binance Futures (for SOLUSD and optionally other crypto)
     binance_api_key: str = ""
@@ -123,6 +129,11 @@ def load_config() -> Config:
         telegram_bot_token=os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_chat_id=os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
         openai_api_key=os.environ.get("OPENAI_API_KEY", "").strip(),
+        anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip(),
+        risk_agent_enabled=os.environ.get("RISK_AGENT_ENABLED", "true").strip().lower()
+        in ("true", "1", "yes"),
+        risk_agent_model=os.environ.get("RISK_AGENT_MODEL", "claude-opus-4-6").strip(),
+        risk_agent_max_tokens=int(os.environ.get("RISK_AGENT_MAX_TOKENS", "4096")),
         binance_api_key=os.environ.get("BINANCE_API_KEY", "").strip(),
         binance_secret=os.environ.get("BINANCE_SECRET", "").strip(),
         binance_testnet=os.environ.get("BINANCE_TESTNET", "true").strip().lower() in ("true", "1", "yes"),

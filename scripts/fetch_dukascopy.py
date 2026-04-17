@@ -34,6 +34,9 @@ os.chdir(str(ROOT))
 
 import dukascopy_python
 from dukascopy_python.instruments import (
+    INSTRUMENT_CMD_ENERGY_E_LIGHT,
+    INSTRUMENT_CMD_METALS_COPPER_CMD_USD,
+    INSTRUMENT_CMD_METALS_XPT_CMD_USD,
     INSTRUMENT_FX_CROSSES_AUD_JPY,
     INSTRUMENT_FX_CROSSES_AUD_NZD,
     INSTRUMENT_FX_CROSSES_EUR_GBP,
@@ -44,6 +47,7 @@ from dukascopy_python.instruments import (
     INSTRUMENT_FX_MAJORS_NZD_USD,
     INSTRUMENT_FX_MAJORS_USD_CHF,
     INSTRUMENT_FX_MAJORS_USD_JPY,
+    INSTRUMENT_FX_METALS_XAG_USD,
     INSTRUMENT_FX_METALS_XAU_USD,
     INSTRUMENT_IDX_AMERICA_DOLLAR_IDX_USD,
 )
@@ -61,6 +65,11 @@ SYMBOL_MAP = {
     "NZDJPY": INSTRUMENT_FX_CROSSES_NZD_JPY,
     "AUDNZD": INSTRUMENT_FX_CROSSES_AUD_NZD,
     "DXY":    INSTRUMENT_IDX_AMERICA_DOLLAR_IDX_USD,
+    # Commodity transfer (2026-04-16)
+    "XAGUSD": INSTRUMENT_FX_METALS_XAG_USD,
+    "XPTUSD": INSTRUMENT_CMD_METALS_XPT_CMD_USD,
+    "WTIUSD": INSTRUMENT_CMD_ENERGY_E_LIGHT,
+    "CUUSD":  INSTRUMENT_CMD_METALS_COPPER_CMD_USD,
 }
 
 INTERVAL_MAP = {
@@ -93,6 +102,15 @@ TARGETS: list[tuple[str, str]] = [
     ("USDJPY", "H1"),
     ("XAUUSD", "H1"),
     ("DXY",    "H4"),
+    # Commodity transfer (2026-04-16) — need H1 for DELTA20_ER, H1+H4 for MTFPullback
+    ("XAGUSD", "H1"),
+    ("XAGUSD", "H4"),
+    ("XPTUSD", "H1"),
+    ("XPTUSD", "H4"),
+    ("WTIUSD", "H1"),
+    ("WTIUSD", "H4"),
+    ("CUUSD",  "H1"),
+    ("CUUSD",  "H4"),
 ]
 
 # Pairs where we prefer to resample H4 -> D1 if a native D1 fetch fails/empty.

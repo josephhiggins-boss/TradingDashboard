@@ -8,19 +8,59 @@ from typing import Any
 from forextrader import broker
 from forextrader.config import Config
 from forextrader.instruments import get_pip_size, get_contract_size, is_crypto_symbol, pip_value_per_lot
-from forextrader.strategies import Signal
+from forextrader.strategies import Signal, Strategy
 
 log = logging.getLogger(__name__)
 
 DEMO_STARTING_EQUITY = 100_000.0
+HALF_KELLY_CAP = 0.005  # Never risk >0.5% of account on a single trade
 
 
-def calculate_lot_size(signal: Signal, cfg: Config) -> float:
+def _half_kelly_from_floor(pf_floor: float, avg_win: float, avg_loss: float) -> float:
+    """Half-Kelly fraction derived from a lower-CI-floor profit factor.
+
+    Given PF_floor = avg_win * p_win / (avg_loss * p_loss), we solve for the
+    implied win probability W consistent with the floor PF at the observed
+    avg_win / avg_loss ratio (both positive, in pips), then apply the
+    standard Kelly formula f* = W - (1-W)/(avg_win/avg_loss), and halve it.
+    Result is clamped to [0, HALF_KELLY_CAP].
+
+    Returns 0 if inputs are degenerate (floor<=1 or bad win/loss ratios).
+    """
+    if pf_floor <= 1.0 or avg_win <= 0 or avg_loss <= 0:
+        return 0.0
+    r = avg_win / avg_loss
+    # W from PF_floor = r * W / (1 - W)  ->  W = PF_floor / (r + PF_floor)
+    w = pf_floor / (r + pf_floor)
+    f_kelly = w - (1.0 - w) / r
+    if f_kelly <= 0:
+        return 0.0
+    half = f_kelly / 2.0
+    return min(HALF_KELLY_CAP, half)
+
+
+def _effective_risk_per_trade(cfg: Config, strat: Strategy | None) -> tuple[float, str]:
+    """Return (risk_fraction, source_label). Half-Kelly off the strategy's
+    lower CI floor when available; else cfg.risk_per_trade."""
+    floor = float(getattr(strat, "kelly_floor_pf", 0.0) or 0.0) if strat else 0.0
+    avg_w = float(getattr(strat, "avg_win_pips", 0.0) or 0.0) if strat else 0.0
+    avg_l = float(getattr(strat, "avg_loss_pips", 0.0) or 0.0) if strat else 0.0
+    if floor > 1.0 and avg_w > 0 and avg_l > 0:
+        f = _half_kelly_from_floor(floor, avg_w, avg_l)
+        if f > 0:
+            return f, f"half-Kelly(floor={floor:.2f},R={avg_w/avg_l:.2f})"
+    return float(cfg.risk_per_trade), "cfg.risk_per_trade"
+
+
+def calculate_lot_size(signal: Signal, cfg: Config, strat: Strategy | None = None) -> float:
     """
     Calculate lot size based on risk per trade.
 
     Risk amount = account_balance * risk_per_trade
     Lot size = risk_amount / (SL distance in points * point value)
+
+    If `strat` carries `kelly_floor_pf`, `avg_win_pips`, `avg_loss_pips`,
+    half-Kelly (capped at 0.5%) is used instead of cfg.risk_per_trade.
 
     Falls back to cfg.lot_size if calculation fails.
     """
@@ -30,7 +70,8 @@ def calculate_lot_size(signal: Signal, cfg: Config) -> float:
         if balance <= 0:
             return cfg.lot_size
 
-        risk_amount = balance * cfg.risk_per_trade
+        risk_frac, risk_source = _effective_risk_per_trade(cfg, strat)
+        risk_amount = balance * risk_frac
 
         sl_distance = abs(signal.price - signal.sl)
         if sl_distance <= 0:
@@ -57,8 +98,8 @@ def calculate_lot_size(signal: Signal, cfg: Config) -> float:
         lot = round(lot, 2)
 
         log.info(
-            "Risk calc: balance=%.2f risk=%.2f sl_dist=%.5f -> lot=%.2f",
-            balance, risk_amount, sl_distance, lot,
+            "Risk calc: balance=%.2f risk=%.4f (%s) sl_dist=%.5f -> lot=%.2f",
+            balance, risk_frac, risk_source, sl_distance, lot,
         )
         return lot
     except Exception:
@@ -70,6 +111,7 @@ def calculate_demo_lot_size(
     signal: Signal,
     cfg: Config,
     realized_pnl_pips: float = 0.0,
+    strat: Strategy | None = None,
 ) -> float:
     """
     Percentage-based position sizing for demo/paper mode.
@@ -77,6 +119,9 @@ def calculate_demo_lot_size(
     Uses a virtual equity that shrinks with realized losses,
     so lot size automatically decreases during drawdowns.
     Works for forex, gold, and indices.
+
+    If `strat` carries `kelly_floor_pf`, `avg_win_pips`, `avg_loss_pips`,
+    half-Kelly (capped at 0.5%) is used instead of cfg.risk_per_trade.
     """
     try:
         pip_sz = get_pip_size(signal.symbol)
@@ -85,7 +130,8 @@ def calculate_demo_lot_size(
         virtual_equity = DEMO_STARTING_EQUITY + (realized_pnl_pips * pv_per_lot * cfg.lot_size)
         virtual_equity = max(virtual_equity, 1000.0)
 
-        risk_amount = virtual_equity * cfg.risk_per_trade
+        risk_frac, risk_source = _effective_risk_per_trade(cfg, strat)
+        risk_amount = virtual_equity * risk_frac
 
         sl_distance = abs(signal.price - signal.sl)
         if sl_distance <= 0:
@@ -101,8 +147,8 @@ def calculate_demo_lot_size(
         lot = round(lot, 2)
 
         log.info(
-            "Demo risk calc: equity=%.0f risk=%.2f sl=%.1f pips -> lot=%.2f",
-            virtual_equity, risk_amount, sl_pips, lot,
+            "Demo risk calc: equity=%.0f risk=%.4f (%s) sl=%.1f pips -> lot=%.2f",
+            virtual_equity, risk_frac, risk_source, sl_pips, lot,
         )
         return lot
     except Exception:

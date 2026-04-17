@@ -6,3 +6,10 @@ dist/
 build/
 data/
 .venv/
+*.log
+logs/
+external/
+graphify-out/
+skills-lock.json
+dashboard/logs/
+dashboard/__pycache__/

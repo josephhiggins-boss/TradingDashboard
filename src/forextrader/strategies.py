@@ -39,6 +39,19 @@ class Strategy(ABC):
     name: str
     timeframe: str
     allowed_symbols: list[str] | None = None
+    # Capital gating. `verified` means the strategy has passed the corrected
+    # bootstrap framework (post commit 7846b41) at n>=30, 90% CI floor >=1.0,
+    # post-cost. Unverified strategies still compute signals (logged for data
+    # collection) but their orders are gated out by capital_weight==0.0.
+    verified: bool = False
+    capital_weight: float = 0.0
+    # Half-Kelly sizing inputs. When kelly_floor_pf>1.0 and both avg-pip
+    # stats are positive, risk.py uses half-Kelly off the lower CI floor
+    # (capped at 0.5% of account) instead of cfg.risk_per_trade. Values
+    # come from the K=5 walk-forward bootstrap (see bootstrap_pf_deep.py).
+    kelly_floor_pf: float = 0.0
+    avg_win_pips: float = 0.0
+    avg_loss_pips: float = 0.0
 
     def should_trade(self, symbol: str) -> bool:
         """Check if this strategy is allowed to trade this symbol."""
@@ -706,69 +719,25 @@ class SessionBreakout(Strategy):
         return None
 
 
+from forextrader.strategies_oxford import DeltaER  # noqa: E402  (late import to avoid cycle)
+
+
 ALL_STRATEGIES: list[Strategy] = [
-    # Grid-optimized 2026-04-10: EURUSD OOS PF=2.47, 13 trades, +162 pips (was PF=1.32)
-    # Faster EMA 5/21, tighter 1:1 R:R with trailing stop
-    EMACrossover(
-        fast=5, slow=21,
-        sl_atr=2.0,
-        tp_atr=2.0,
-        trailing=True,
-        allowed_symbols=["EURUSD"],
-    ),
-    # Re-optimized 2026-04-11: USDJPY EMA prior params had bootstrap floor 0.47.
-    # New grid (800 combos, IS PF >= 1.2 + OOS PF >= 1.3 guard) produced:
-    # fast=3, slow=21, sl=3.0, tp=5.0 → IS PF 1.29 (24t), OOS PF 2.23 (13t).
-    # Small OOS n, flag for bootstrap on next pass.
-    EMACrossover(
-        fast=3, slow=21,
-        sl_atr=3.0,
-        tp_atr=5.0,
-        trailing=False,
-        allowed_symbols=["USDJPY"],
-    ),
-    # XAUUSD EMA removed 2026-04-11: bootstrap revealed PF 0.77 on fresh OOS,
-    # floor 0.13, P(PF<1)=62%. Net-losing.
-    # GBPUSD EMA removed 2026-04-11: bootstrap floor 0.50. Re-optimization
-    # grid (800 combos with IS+OOS guard) found ZERO robust combos — not a
-    # tuning problem, the symbol has no robust EMA edge in current market.
-    # Grid-optimized 2026-04-10: NZDUSD OOS PF=3.12, 11 trades (was PF=1.12)
-    EMACrossover(
-        fast=5, slow=21,
-        sl_atr=1.5,
-        tp_atr=3.0,
-        trailing=False,
-        allowed_symbols=["NZDUSD"],
-    ),
-    # Grid-optimized 2026-04-10: USDCAD OOS PF=3.47, 10 trades (was PF=1.07)
-    EMACrossover(
-        fast=5, slow=21,
-        sl_atr=1.0,
-        tp_atr=4.0,
-        trailing=False,
-        allowed_symbols=["USDCAD"],
-    ),
-    # Grid-optimized 2026-04-10: USDJPY RSI OOS PF=8.50, 12 trades (was PF=1.38)
-    # Wider bands (25/75) catch only extreme reversals — fewer but higher-quality trades
-    RSIMeanReversion(
-        oversold=25.0,
-        overbought=75.0,
-        sl_atr=1.5,
-        tp_atr=2.5,
-        trailing=False,
-        allowed_symbols=["USDJPY"],
-    ),
-    # Grid-optimized 2026-04-10: AUDUSD RSI OOS PF=2.81, 14 trades (was PF=1.26)
-    RSIMeanReversion(
-        oversold=30.0,
-        overbought=75.0,
-        sl_atr=0.75,
-        tp_atr=1.5,
-        trailing=False,
-        allowed_symbols=["AUDUSD"],
-    ),
-    # Grid-optimized 2026-04-10: XAUUSD MTF OOS PF=2.11, 66 trades (was PF=1.39)
-    # Tighter RSI zone, closer pullback, balanced SL/TP
+    # ===================================================================
+    # VERIFIED PROFITABLE — bootstrap 90% CI floor >= 1.0, 2000 resamples
+    # All figures are OOS (walk-forward holdout, not in-sample).
+    # Removed: EURUSD EMA (floor 0.66), USDJPY EMA (floor 0.83, redundant),
+    #          USDCAD EMA (floor 0.99, unverified), XAUUSD EMA (floor 0.13,
+    #          net-losing), USDJPY MTF (floor 0.55, net-losing),
+    #          GBPUSD EMA (floor 0.50, no robust combo in 800-combo grid).
+    # ===================================================================
+
+    # Retired 2026-04-14 (Phase 3 deep-n validation):
+    # EMA NZDUSD: 22yr Dukascopy K=5 fold, pooled_n=103, floor 1.08 -> 0.49 (net losing)
+    # RSI USDJPY: pooled_n=113, floor 2.40 -> 0.71 (3/5 folds lose, original PF was thin-n noise)
+    # RSI AUDUSD: pooled_n=163, floor 1.08 -> 0.45 (strong negative expectancy)
+    # See data/bootstrap_pf_deep.json. Original thin-n floors were sample artifacts.
+    # Bootstrap verified: OOS PF=2.11, floor=1.29, n=66 — most statistically robust
     MTFPullback(
         rsi_low=25.0,
         rsi_high=60.0,
@@ -778,10 +747,18 @@ ALL_STRATEGIES: list[Strategy] = [
         trailing=False,
         allowed_symbols=["XAUUSD"],
     ),
-    # USDJPY MTF removed 2026-04-11: bootstrap revealed PF 0.93 on fresh OOS,
-    # floor 0.55, P(PF<1)=61%. Net-losing. Previously kept "for diversity" but
-    # diversity isn't worth negative expectancy.
-    # Grid-optimized 2026-04-10: BTCUSD RSI OOS PF=1.78, 41 trades (was PF=1.31)
+    # Oxford DELTA20 Kaufman ER regime. Bootstrap: floor=1.03, n=281, pnl=+16471p,
+    # WR=35.6%, drift vs sweep=-18.6% (costs survive). Overlap with XAUUSD
+    # MTF_Pullback entries: 6.8% within +-2 bars — genuinely diversified edge.
+    DeltaER(
+        er_w=10,
+        er_high=0.30,
+        er_low=0.10,
+        sl_atr=1.5,
+        tp_atr=3.0,
+        allowed_symbols=["XAUUSD"],
+    ),
+    # Crypto — not yet bootstrap verified (separate data path). OOS PF=1.78, n=41
     # Tighter SL (0.75 ATR), moderate TP (3.0 ATR ~$6.7k), 24/7
     RSIMeanReversion(
         oversold=30.0,
@@ -822,6 +799,42 @@ ALL_STRATEGIES: list[Strategy] = [
         allowed_symbols=["SOLUSD"],
     ),
 ]
+
+
+# Capital-gating registry. Only strategies that have passed the corrected
+# bootstrap framework (post commit 7846b41) with n>=30 and 90% CI floor >=1.0
+# are allocated capital. Unverified strategies remain in ALL_STRATEGIES so
+# their signals are still computed and logged, but capital_weight=0.0 means
+# the runner records the signal and skips order submission.
+#
+# When re-bootstrapping a crypto strategy passes the bar, flip its entry here
+# to (True, 1.0). When a new strategy is added, require verification before
+# capital allocation.
+_VERIFIED_ALLOCATIONS: dict[tuple[str, str], tuple[bool, float]] = {
+    ("MTFPullback", "XAUUSD"): (True, 1.0),   # Dukascopy K=5 floor 1.29, n=66
+    ("DeltaER", "XAUUSD"):     (True, 1.0),   # Dukascopy K=5 floor 1.03, n=281
+    # ("RSIMeanReversion", "BTCUSD"): unverified — claimed PF 1.78 (pre-fix)
+    # ("EMACrossover", "ETHUSD"):     unverified — claimed PF 1.16 (pre-fix)
+    # ("MTFPullback", "SOLUSD"):      unverified — claimed PF 1.31 (pre-fix)
+}
+
+# Kelly sizing inputs per verified (Strategy, Symbol). Floor PF is the
+# 90% lower CI from bootstrap_pf_deep.py K=5 walk-forward. avg_win_pips
+# and avg_loss_pips come from the full-sample backtest used to derive
+# the floor (both positive, cost-deducted).
+_KELLY_INPUTS: dict[tuple[str, str], tuple[float, float, float]] = {
+    ("MTFPullback", "XAUUSD"): (1.29, 151.95, 62.26),
+    ("DeltaER", "XAUUSD"):     (1.03, 135.54, 70.42),
+}
+
+for _strat in ALL_STRATEGIES:
+    _sym = (_strat.allowed_symbols or ["_"])[0]
+    _v, _w = _VERIFIED_ALLOCATIONS.get((_strat.__class__.__name__, _sym), (False, 0.0))
+    _strat.verified = _v
+    _strat.capital_weight = _w
+    _kinputs = _KELLY_INPUTS.get((_strat.__class__.__name__, _sym))
+    if _kinputs is not None:
+        _strat.kelly_floor_pf, _strat.avg_win_pips, _strat.avg_loss_pips = _kinputs
 
 
 def _atr(df: pd.DataFrame, period: int = 14) -> pd.Series:

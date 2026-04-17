@@ -126,6 +126,23 @@ def symbol_info(symbol: str) -> dict[str, Any] | None:
     return info._asdict()
 
 
+def symbols_get(group: str | None = None) -> list[dict[str, Any]]:
+    """List every broker-side symbol (Market Watch). Used for symbol discovery.
+
+    `group` accepts an MT5 pattern (e.g. `"*USD*"`). None returns all symbols.
+    """
+    mt5 = _get_mt5()
+    syms = mt5.symbols_get(group) if group else mt5.symbols_get()
+    return [s._asdict() for s in syms] if syms else []
+
+
+def terminal_info() -> dict[str, Any]:
+    """Terminal metadata (connected, company, name, path, ...)."""
+    mt5 = _get_mt5()
+    info = mt5.terminal_info()
+    return info._asdict() if info else {}
+
+
 def get_tick(symbol: str) -> dict[str, float] | None:
     """Get the latest bid/ask for a symbol."""
     mt5 = _get_mt5()

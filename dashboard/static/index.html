@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trading Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+
+<div class="header">
+  <h1 class="header-brand">
+    <span class="header-mark" aria-hidden="true">&#9670;</span>
+    <span class="header-title-wrap">
+      <span class="header-title">Trading Command Center</span>
+      <span class="header-sub">// command · live</span>
+    </span>
+  </h1>
+  <div class="header-right">
+    <!-- Forex + Polymarket status chips archived 2026-04-17 — tabs hidden, bots may still be running in backend -->
+    <div class="bot-status" id="status-agent"><span class="status-dot off"></span> AI Agent</div>
+    <a href="/logout" class="header-logout">Log out</a>
+    <span class="refresh-label" id="refresh-timer">--</span>
+    <button class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-label="Open trades &amp; chat" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <rect x="3" y="4" width="14" height="2" rx="1" fill="currentColor"/>
+        <rect x="3" y="9" width="9" height="2" rx="1" fill="currentColor"/>
+        <rect x="3" y="14" width="11" height="2" rx="1" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<div class="tab-bar" role="tablist" aria-label="Dashboard sections">
+  <button type="button" class="tab" data-tab="overview" role="tab" aria-selected="true" aria-controls="panel-overview" id="tab-overview">Overview</button>
+  <!-- Forex tab restored 2026-04-17 as an archived-record view. Polymarket remains archived. -->
+  <button type="button" class="tab" data-tab="forex" role="tab" aria-selected="false" aria-controls="panel-forex" id="tab-forex" tabindex="-1">Forex (archived)</button>
+  <button type="button" class="tab" data-tab="agent" role="tab" aria-selected="false" aria-controls="panel-agent" id="tab-agent" tabindex="-1">AI Agent</button>
+  <button type="button" class="tab" data-tab="sentiment" role="tab" aria-selected="false" aria-controls="panel-sentiment" id="tab-sentiment" tabindex="-1">Sentiment &amp; News</button>
+</div>
+
+<div class="app-layout">
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="main-content">
+<div class="dashboard">
+
+  <!-- ─── OVERVIEW (agent-centric at-a-glance) ────────────────────── -->
+  <div class="panel active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="grid grid-2" style="margin-bottom:20px;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">MT5 Broker</h2>
+          <span class="card-badge" id="overview-broker-badge" aria-live="polite">--</span>
+        </div>
+        <div class="inline-readout" aria-live="polite">
+          <span><span class="k">Balance</span><span class="v lg" id="overview-balance">--</span></span>
+          <span><span class="k">Equity</span><span class="v" id="overview-equity">--</span></span>
+          <span><span class="k">Free margin</span><span class="v" id="overview-free">--</span></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Agent Status</h2>
+          <span class="card-badge" id="overview-heartbeat" aria-live="polite">--</span>
+        </div>
+        <div class="inline-readout" aria-live="polite">
+          <span><span class="k">Open</span><span class="v lg" id="overview-open">--</span></span>
+          <span><span class="k">Closed</span><span class="v" id="overview-closed">--</span></span>
+          <span><span class="k">Breaker</span><span class="v" id="overview-breaker">--</span></span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Recent Activity</h2>
+        <button type="button" class="card-badge" id="overview-open-agent" style="cursor:pointer;background:var(--accent-dim);color:var(--accent);border:0;">Open Agent tab &rarr;</button>
+      </div>
+      <div class="decision-feed" id="overview-activity" style="max-height:520px;overflow-y:auto;" aria-live="polite"><div class="loading pulse">Loading...</div></div>
+    </div>
+  </div>
+
+  <!-- ─── FOREX (ARCHIVED RECORD — restored 2026-04-17) ─────────── -->
+  <!-- Retained as a research record: shipped/killed state of the legacy     -->
+  <!-- strategy stack as of 2026-04-17. Panel is static — no live fetches,   -->
+  <!-- no bot state. AI Agent tab is the live trading surface.               -->
+  <div class="panel" id="panel-forex" role="tabpanel" aria-labelledby="tab-forex">
+
+    <div class="card" style="margin-bottom:20px;border-left:3px solid var(--red);">
+      <div class="card-header">
+        <h2 class="card-title">Legacy Strategy Stack — Archived</h2>
+        <span class="card-badge badge-red">NOT RUNNING</span>
+      </div>
+      <p class="text-muted" style="padding:0 20px 16px;font-size:12px;margin:0;">
+        This tab preserves the research record of the shipped and killed strategies as of <strong>2026-04-17</strong>.
+        The legacy MT5 runner has been retired in favour of the LLM trading agent (see <strong>AI Agent</strong> tab).
+        All data below is a static snapshot read from <code>ForexTrader/CLAUDE.md</code> and the <code>tasks/</code> kill reports.
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Shipped Strategies — Validation State</h2>
+        <span class="card-badge badge-yellow">DEEP-WF FAIL</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th scope="col">Strategy</th>
+            <th scope="col">Symbol</th>
+            <th scope="col">TF</th>
+            <th scope="col" class="text-right">MT5 Floor (n)</th>
+            <th scope="col" class="text-right">22yr K=5 Floor (n)</th>
+            <th scope="col">Verdict</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td>MTFPullback</td><td><strong>XAUUSD</strong></td><td>H1</td>
+              <td class="text-right">1.29 (66)</td>
+              <td class="text-right text-red">0.79 (698)</td>
+              <td><span class="card-badge badge-yellow">shipped · deep-WF fail</span></td>
+            </tr>
+            <tr>
+              <td>DeltaER (Oxford)</td><td><strong>XAUUSD</strong></td><td>H1</td>
+              <td class="text-right">1.03 (281)</td>
+              <td class="text-right text-red">0.87 (2660)</td>
+              <td><span class="card-badge badge-yellow">shipped · deep-WF fail</span></td>
+            </tr>
+            <tr>
+              <td>RSIMeanReversion</td><td>BTCUSD</td><td>H4</td>
+              <td class="text-right">0.39 (173)</td>
+              <td class="text-right">—</td>
+              <td><span class="card-badge badge-red">killed 2026-04-16</span></td>
+            </tr>
+            <tr>
+              <td>EMACrossover</td><td>ETHUSD</td><td>H4</td>
+              <td class="text-right">0.73 (71)</td>
+              <td class="text-right">—</td>
+              <td><span class="card-badge badge-red">killed 2026-04-16</span></td>
+            </tr>
+            <tr>
+              <td>MTFPullback</td><td>SOLUSD</td><td>H1</td>
+              <td class="text-right">0.51 (391)</td>
+              <td class="text-right">—</td>
+              <td><span class="card-badge badge-red">killed 2026-04-16</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-muted" style="padding:12px 20px 16px;font-size:11px;margin:0;line-height:1.6;">
+        Both shipped XAU strategies fail 22yr K=5 walk-forward. Only <strong>fold 4 (~2021–2026)</strong> — the same window used for the MT5 validation — is profitable. Shipped MT5 floors are recency artifacts, not deep statistical edges. The fold-4-only-profitable pattern is the textbook signature of a curve-fit. See <code>tasks/regime_segmented_validation_2026-04-16.md</code> §5 and <code>data/diagnostic_xau_deep_wf.json</code>.
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Kill Log — Research Tracks</h2>
+        <span class="card-badge badge-red">200+ cells killed</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th scope="col">Date</th>
+            <th scope="col">Track</th>
+            <th scope="col" class="text-right">Cells</th>
+            <th scope="col">Outcome / best survivor</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td>2026-04-14</td><td>Deep-n bootstrap (thin-n re-check)</td>
+              <td class="text-right">3</td>
+              <td>All killed: EMA NZDUSD (1.08→0.49), RSI USDJPY (2.40→0.71), RSI AUDUSD (1.08→0.45)</td>
+            </tr>
+            <tr>
+              <td>2026-04-15</td><td>Research shortlist (London / Carry+trend / Regime-MR / Post-FOMC / DXY)</td>
+              <td class="text-right">5</td>
+              <td>All killed on 22yr K=5 walk-forward</td>
+            </tr>
+            <tr>
+              <td>2026-04-16</td><td>Crypto re-bootstrap under Oxford-fix</td>
+              <td class="text-right">3</td>
+              <td>All killed (RSI BTC / EMA ETH / MTF SOL); floors 0.39 / 0.73 / 0.51</td>
+            </tr>
+            <tr>
+              <td>2026-04-16</td><td>Kronos foundation model (single + 20-path ensemble)</td>
+              <td class="text-right">9 symbols</td>
+              <td>No directional edge. Pattern-completion ≠ forecasting.</td>
+            </tr>
+            <tr>
+              <td>2026-04-16</td><td>Regime-segmented validation (8 strat × 6 regimes)</td>
+              <td class="text-right">48</td>
+              <td>0 survivors — regime-specific edge does not exist in tested strategies</td>
+            </tr>
+            <tr>
+              <td>2026-04-16</td><td>Commodity transfer (MTF/DELTA × XPT/Cu/WTI/XAG)</td>
+              <td class="text-right">8</td>
+              <td>0 survivors — XAU params are XAU-specific, not universal metals edge</td>
+            </tr>
+            <tr>
+              <td>2026-04-17</td><td>Sprint H1–H5 (COT / VRP / risk composite / sessions / crypto funding)</td>
+              <td class="text-right">55</td>
+              <td>0 survivors under n≥30, floor≥1.0</td>
+            </tr>
+            <tr>
+              <td>2026-04-17</td><td>Track 2: ECN cost re-run of the 51 H1–H5 kills</td>
+              <td class="text-right">51</td>
+              <td>Exactly 1 flipped: H4 <code>overnight_fade</code> EURUSD (retail 0.975 → ECN 1.019, n=437). Cost-dependent only.</td>
+            </tr>
+            <tr>
+              <td>2026-04-17</td><td>Track 3: Weekly/monthly timeframe re-test (COT weekly, VRP monthly)</td>
+              <td class="text-right">18</td>
+              <td>0 passers. Sub-n outliers: XAU COT-weekly floor 2.20 (n=17), XAU VRP-monthly floor 0.84 (n=7)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Rules that emerged from real kills</h2>
+        <span class="card-badge badge-blue">LESSONS</span>
+      </div>
+      <ul style="padding:12px 40px 16px;margin:0;font-size:13px;line-height:1.8;color:var(--text-secondary);">
+        <li><strong>Never promote on n &lt; 30.</strong> PF &gt; 3 on thin samples is almost always noise.</li>
+        <li><strong>Require IS PF ≥ 1.2 AND OOS PF ≥ 1.3.</strong> OOS-alone is gameable.</li>
+        <li><strong>Deduct <code>get_total_cost_pips(symbol)</code> before bootstrap.</strong> FX gross-pips optimism flips PF &lt; 1 on 4–6 pip moves.</li>
+        <li><strong>Backtest entries use <code>close[i]</code> + edge-trigger semantics</strong> (post-commit <code>7846b41</code>). The pre-fix Oxford sweep let 80/225 crypto combos pass in-sample but fail live by −29% to −62%.</li>
+        <li><strong>MTFPullback requires <code>h4_df=</code>.</strong> Without it the backtester silently returns n=0 trades (<code>backtester.py:576</code>).</li>
+        <li><strong>Trailing stops are not a free win.</strong> EMA NZDUSD floor crushed 0.73 → 0.22–0.47 under trail sweep.</li>
+        <li><strong>Size off lower CI floor, not point PF</strong> — half-Kelly, capped at 0.5% risk/trade.</li>
+        <li><strong>Don't re-tune failing candidates.</strong> Re-tuning until a grid square passes is the textbook AI-slop trap.</li>
+        <li><strong>Don't wire a foundation time-series model as a direction predictor without fine-tuning.</strong> Kronos tested across 9 symbols, no edge.</li>
+        <li><strong>All script output must redirect to <code>E:/</code></strong> — C: drive is chronically near-full.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">What's live instead</h2>
+        <span class="card-badge badge-green">TRACK 1</span>
+      </div>
+      <p class="text-muted" style="padding:12px 20px 16px;font-size:12px;margin:0;line-height:1.7;">
+        Claude Opus 4.7 proposer in <code>src/forextrader/agents/trading_agent.py</code> with a strict tool-use schema and deterministic validator. 15-min loop executes approved proposals on the Vantage MT5 demo (demo IS paper — CLAUDE.md §2). Promotion gate for LIVE-money: <strong>hit_rate × (avg_win / avg_loss) &gt; 1.0 after ≥100 resolved proposals</strong>. See the <strong>AI Agent</strong> tab for live state.
+      </p>
+    </div>
+  </div>
+
+  <!-- ─── POLYMARKET (ARCHIVED 2026-04-17) ────────────────────── -->
+  <div class="panel" id="panel-polymarket" hidden>
+    <div class="grid grid-4" id="poly-stats" style="margin-bottom: 20px;"></div>
+
+    <!-- P&L Row -->
+    <div class="grid grid-2" style="margin-bottom: 20px;">
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">P&amp;L Equity Curve</h2></div>
+        <div style="height:200px;position:relative;" id="poly-pnl-chart-wrap">
+          <canvas id="poly-pnl-chart" style="width:100%;height:100%;"></canvas>
+          <div class="text-muted" id="poly-pnl-empty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;">No closed trades yet -- P&amp;L curve will appear here</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">P&amp;L by Market</h2></div>
+        <div class="table-wrap" id="poly-pnl-by-market" style="max-height:200px;overflow-y:auto;"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom: 20px;">
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">Markets Tracked</h2></div>
+        <div class="table-wrap" id="poly-markets"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">Source Wallets</h2></div>
+        <div class="table-wrap" id="poly-sources"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Closed Trades (P&amp;L)</h2></div>
+      <div class="table-wrap" id="poly-closed-trades" style="margin-bottom:20px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Signal History</h2></div>
+      <div class="table-wrap" id="poly-trades"></div>
+    </div>
+  </div>
+
+  <!-- ─── AI AGENT ────────────────────────────────────────────── -->
+  <div class="panel" id="panel-agent" role="tabpanel" aria-labelledby="tab-agent">
+    <!-- Agent Status — inline-readout idiom (matches MT5 broker card below) -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Agent Status</h2>
+        <span class="card-badge" id="agent-heartbeat-badge" aria-live="polite">--</span>
+      </div>
+      <div class="inline-readout" aria-live="polite">
+        <span><span class="k">Loop</span><span class="v lg" id="agent-loop">--</span></span>
+        <span><span class="k">Open</span><span class="v" id="agent-open">--</span></span>
+        <span><span class="k">Closed</span><span class="v" id="agent-closed">--</span></span>
+        <span><span class="k">Breaker</span><span class="v" id="agent-breaker">--</span></span>
+      </div>
+    </div>
+
+    <!-- MT5 Broker (observe-only — agent still books to paper ledger for this pass) -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">MT5 Broker (Vantage Demo)</h2>
+        <span class="card-badge" id="agent-broker-badge" aria-live="polite">--</span>
+      </div>
+      <p class="text-muted" style="padding:0 20px 8px;font-size:12px;margin:0;">
+        Live snapshot of the broker account. The agent still writes to its paper ledger for this pass; this pane is observe-only.
+      </p>
+      <div class="inline-readout" id="agent-broker-row" aria-live="polite">
+        <span><span class="k">Balance</span><span class="v lg" id="agent-broker-balance">--</span></span>
+        <span><span class="k">Equity</span><span class="v" id="agent-broker-equity">--</span></span>
+        <span><span class="k">Free margin</span><span class="v" id="agent-broker-free">--</span></span>
+        <span><span class="k">Positions (MT5)</span><span class="v" id="agent-broker-positions">--</span></span>
+      </div>
+      <div class="text-muted" id="agent-broker-meta" style="padding:0 20px 16px;font-size:11px;">--</div>
+    </div>
+
+    <!-- Live chart (TV embed + Lightweight Charts with entry/SL/TP markers) -->
+    <div class="card chart-surface" style="padding:0;overflow:hidden;margin-bottom:20px;">
+      <div class="card-header" style="padding:16px 20px 8px;">
+        <h2 class="card-title">Live Chart</h2>
+        <div class="symbol-tabs" id="agent-symbol-tabs"></div>
+      </div>
+      <div id="agent-tv-chart-wrap" class="chart-surface" style="height:460px;"></div>
+      <div class="lw-levels-head">
+        <span class="card-title" style="font-size:13px;">Entry / SL / TP (agent parquet · same broker as the bot)</span>
+        <span class="text-muted" style="font-size:11px;" id="agent-lw-status" aria-live="polite">—</span>
+      </div>
+      <div id="agent-lw-chart" class="chart-surface" style="height:300px;"></div>
+    </div>
+
+    <div class="grid grid-4" id="agent-perf-row" style="margin-bottom:20px;"></div>
+
+    <!-- Risk Allocation (by asset class) -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Risk Allocation</h2>
+        <span class="card-badge" id="agent-risk-total">--</span>
+      </div>
+      <div class="text-muted" style="padding:0 20px 8px;font-size:11px;">
+        % of account equity at risk if every SL is hit. Stocks, FX, metals, crypto and indices are shown together.
+      </div>
+      <div class="grid grid-2" style="padding:0 20px 16px;align-items:center;">
+        <div id="agent-risk-donut" style="display:flex;align-items:center;justify-content:center;min-height:220px;"></div>
+        <div class="table-wrap" id="agent-risk-table"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom:20px;">
+      <div class="card chart-surface">
+        <div class="card-header"><h2 class="card-title">Equity Curve (EUR)</h2></div>
+        <div style="height:220px;position:relative;">
+          <canvas id="agent-equity-chart" style="width:100%;height:100%;"></canvas>
+          <div class="empty-teaching" id="agent-equity-empty" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            No closed trades yet
+            <span class="hint">equity curve builds as positions hit TP, SL, or the agent exits</span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">By Asset Class</h2></div>
+        <div class="table-wrap" id="agent-asset-class"><div class="loading pulse">Loading...</div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header">
+        <h2 class="card-title">Open Positions</h2>
+      </div>
+      <div class="table-wrap" id="agent-open-positions" aria-live="polite"><div class="loading pulse">Loading...</div></div>
+    </div>
+
+    <!-- News & sentiment (same feed as Sentiment tab, agent-scoped layout) -->
+    <div class="grid grid-2" style="margin-bottom:20px;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Market Sentiment</h2>
+          <span class="card-badge" id="agent-sent-age">--</span>
+        </div>
+        <div id="agent-fear-greed" style="padding:12px 20px;"><div class="loading pulse">Loading...</div></div>
+        <div id="agent-llm-biases" class="bias-grid" style="padding:0 20px 16px;"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">Latest Headlines</h2></div>
+        <ul class="headline-list" id="agent-headlines" style="max-height:420px;overflow-y:auto;"></ul>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom:20px;">
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">Activity Feed</h2></div>
+        <div class="decision-feed" id="agent-activity" style="max-height:420px;overflow-y:auto;" aria-live="polite"><div class="loading pulse">Loading...</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2 class="card-title">Confidence Calibration</h2></div>
+        <div class="table-wrap" id="agent-calibration"><div class="loading pulse">Loading...</div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><h2 class="card-title">Recent Closed Trades</h2></div>
+      <div class="table-wrap" id="agent-closed-trades"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Recent Cycles</h2></div>
+      <div class="table-wrap" id="agent-cycles" style="max-height:300px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- ─── SENTIMENT ───────────────────────────────────────────── -->
+  <div class="panel" id="panel-sentiment" role="tabpanel" aria-labelledby="tab-sentiment">
+    <div class="grid grid-2-1" style="margin-bottom: 20px;">
+      <div>
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header"><h2 class="card-title">LLM Market Analysis</h2><span class="card-badge badge-blue" id="llm-timestamp">--</span></div>
+          <div id="llm-summary" class="llm-summary" style="min-height:60px;"><div class="loading pulse">Loading...</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">Asset Biases (AI)</h2></div>
+          <div class="bias-grid" id="llm-biases"></div>
+        </div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header"><h2 class="card-title">Fear &amp; Greed Index</h2></div>
+          <div id="fear-greed"><div class="loading pulse">Loading...</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">Risk Events</h2></div>
+          <ul class="risk-events" id="risk-events"></ul>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">News Headlines</h2></div>
+      <ul class="headline-list" id="headlines"></ul>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ─── PERSISTENT SIDEBAR ──────────────────────────────────── -->
+<div class="sidebar">
+  <div class="sidebar-section">
+    <div class="sidebar-header">
+      <span class="sidebar-title" id="sidebar-trades-title">Open Trades</span>
+      <span class="sidebar-badge" id="sidebar-trade-count">0</span>
+    </div>
+    <div class="sidebar-trades" id="sidebar-trades" aria-live="polite">
+      <div class="empty-teaching" style="padding:18px 12px;">
+        No open positions
+        <span class="hint">agent evaluates every 15 min — open trades appear here</span>
+      </div>
+    </div>
+  </div>
+  <div class="sidebar-divider"></div>
+  <div class="sidebar-section sidebar-chat-section">
+    <div class="sidebar-header">
+      <span class="sidebar-title">AI Assistant</span>
+      <span class="card-badge badge-blue">GPT-4o</span>
+    </div>
+    <div class="chat-messages" id="chat-messages">
+      <div class="chat-msg bot">
+        <div class="chat-bubble">Ask me anything about market conditions, why the bot isn't trading, or strategy performance.</div>
+      </div>
+    </div>
+    <div class="chat-input-wrap">
+      <label for="chat-input" class="visually-hidden">Ask the AI assistant</label>
+      <input type="text" class="chat-input" id="chat-input" placeholder="Ask the AI..." autocomplete="off">
+      <button class="chat-send" id="chat-send" title="Send" aria-label="Send message">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" crossorigin="anonymous"></script>
+<script src="/static/js/dashboard.js?v=2026-04-17-polish-v2"></script>
+<script src="/static/js/agent.js?v=2026-04-17-polish-v2"></script>
+</body>
+</html>

@@ -21,6 +21,10 @@ from forextrader.strategies import (
     EMACrossover, RSIMeanReversion, BollingerBreakout,
     MTFPullback, SessionBreakout,
 )
+from forextrader.strategies_oxford import AlphaFractal, DeltaER
+from forextrader.oxford_signals import (
+    compute_alpha20_signals, compute_delta20_signals,
+)
 
 _regime_detector = RegimeDetector()
 
@@ -423,6 +427,73 @@ def _scan_signals(
                     atr=atr[i], trailing=strategy.trailing,
                     trail_activation_atr=strategy.trail_activation_atr,
                     trail_distance_atr=strategy.trail_distance_atr,
+                )))
+
+    elif isinstance(strategy, AlphaFractal):
+        base = df.copy()
+        base["ATR14"] = base["atr"]
+        base["ATR_med"] = base["ATR14"].rolling(strategy.adapt_w).median()
+        sig_df = compute_alpha20_signals(base, base_n=strategy.base_n, adapt_w=strategy.adapt_w)
+        sig_arr = sig_df["alpha_signal"].values
+        sl_m, tp_m = strategy.sl_atr, strategy.tp_atr
+
+        for i in range(start, n):
+            if np.isnan(atr[i]) or atr[i] <= 0:
+                continue
+            cur_s = sig_arr[i]
+            prev_s = sig_arr[i - 1]
+            if cur_s == "HOLD" or prev_s != "HOLD":
+                continue
+            price = close[i]
+            if cur_s == "BUY":
+                signals.append((i, Signal(
+                    symbol, Side.BUY, strategy.name, price,
+                    price - sl_m * atr[i], price + tp_m * atr[i],
+                    f"ALPHA20 break UP base_n={strategy.base_n}",
+                    atr=atr[i], trailing=False,
+                )))
+            elif cur_s == "SELL":
+                signals.append((i, Signal(
+                    symbol, Side.SELL, strategy.name, price,
+                    price + sl_m * atr[i], price - tp_m * atr[i],
+                    f"ALPHA20 break DOWN base_n={strategy.base_n}",
+                    atr=atr[i], trailing=False,
+                )))
+
+    elif isinstance(strategy, DeltaER):
+        base = df.copy()
+        base["ATR14"] = base["atr"]
+        sig_df = compute_delta20_signals(
+            base, er_w=strategy.er_w, er_high=strategy.er_high,
+            er_low=strategy.er_low, mr_w=strategy.mr_w,
+        )
+        sig_arr = sig_df["delta_signal"].values
+        er_arr = sig_df["ER"].values
+        sl_m, tp_m = strategy.sl_atr, strategy.tp_atr
+
+        for i in range(start, n):
+            if np.isnan(atr[i]) or atr[i] <= 0:
+                continue
+            cur_s = sig_arr[i]
+            prev_s = sig_arr[i - 1]
+            if cur_s == "HOLD" or prev_s != "HOLD":
+                continue
+            price = close[i]
+            er_v = er_arr[i] if i < len(er_arr) else float("nan")
+            er_label = f"{er_v:.2f}" if np.isfinite(er_v) else "na"
+            if cur_s == "BUY":
+                signals.append((i, Signal(
+                    symbol, Side.BUY, strategy.name, price,
+                    price - sl_m * atr[i], price + tp_m * atr[i],
+                    f"DELTA20 ER={er_label} BUY",
+                    atr=atr[i], trailing=False,
+                )))
+            elif cur_s == "SELL":
+                signals.append((i, Signal(
+                    symbol, Side.SELL, strategy.name, price,
+                    price + sl_m * atr[i], price - tp_m * atr[i],
+                    f"DELTA20 ER={er_label} SELL",
+                    atr=atr[i], trailing=False,
                 )))
 
     return signals

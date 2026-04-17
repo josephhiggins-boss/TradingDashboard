@@ -27,11 +27,14 @@ from forextrader.ledger import Ledger
 from forextrader.notifier import TelegramNotifier
 from forextrader.paper_tracker import PaperTracker
 from forextrader.risk import (
+    DEMO_STARTING_EQUITY,
     calculate_demo_lot_size,
     calculate_lot_size,
     check_max_positions,
     count_open_crypto_positions,
 )
+from forextrader.drawdown_breaker import DrawdownBreaker
+from forextrader.risk_agent import load_risk_config
 from forextrader.risk_guard import RiskGuard
 from forextrader.sentiment import SentimentEngine
 from forextrader.prop_firm import PropFirmConfig, PropFirmGuard
@@ -405,6 +408,7 @@ def run() -> None:
         max_consecutive_sl=cfg.daily_loss_limit,
         session_start_utc=7,
     )
+    dd_breaker = DrawdownBreaker(db_path=data_dir / "trades.db")
 
     sentiment = SentimentEngine(
         openai_api_key=cfg.openai_api_key or None,
@@ -501,6 +505,26 @@ def run() -> None:
                             f"Trading PAUSED: {risk_guard.daily_stats['pause_reason']}"
                         )
 
+            # Drawdown circuit breaker: mark book to market each tick and
+            # evaluate daily/weekly halts. For demo, equity is starting +
+            # realized + unrealized USD from the ledger + paper tracker.
+            # For live, we pull broker.account_info balance; fall back on
+            # starting equity if the broker doesn't answer.
+            if paper is not None:
+                try:
+                    current_equity = paper.mark_to_market_usd(DEMO_STARTING_EQUITY)
+                    dd_breaker.update_equity(current_equity)
+                except Exception:
+                    log.warning("DrawdownBreaker update failed", exc_info=True)
+            else:
+                try:
+                    acct = broker.account_info(cfg.symbols[0]) if cfg.symbols else {}
+                    bal = float(acct.get("balance", 0) or 0)
+                    if bal > 0:
+                        dd_breaker.update_equity(bal)
+                except Exception:
+                    log.warning("DrawdownBreaker live equity fetch failed", exc_info=True)
+
             position_monitor.run_once(
                 paper=paper,
                 executor=executor,
@@ -533,6 +557,14 @@ def run() -> None:
             if not risk_guard.can_trade():
                 _sleep_interruptible(poll_interval)
                 continue
+
+            if not dd_breaker.can_trade():
+                log.info("DrawdownBreaker blocking entries: %s", dd_breaker.reason())
+                _sleep_interruptible(poll_interval)
+                continue
+
+            # Portfolio risk envelope from Claude agent (None if absent/expired)
+            risk_config = load_risk_config(data_dir)
 
             sent_skip, sent_reason = sentiment.should_skip_trade("", "")
             if sent_skip:
@@ -622,6 +654,13 @@ def run() -> None:
                             continue
                         last_signal[symbol] = dedup_key
 
+                        if risk_config is not None and sig.symbol in risk_config.blocked_symbols:
+                            log.info(
+                                "RiskAgent BLOCKED %s %s: %s",
+                                sig.side.value, sig.symbol, risk_config.summary,
+                            )
+                            continue
+
                         # AI Supervisor: calendar + regime + correlation + LLM
                         approval = supervisor.approve(
                             sig, df,
@@ -682,11 +721,39 @@ def run() -> None:
                             sig.price, sig.reason, approval.reason,
                         )
 
+                        # Capital gating: unverified strategies log the signal
+                        # but do not submit orders. Flip via _VERIFIED_ALLOCATIONS
+                        # in strategies.py once bootstrap passes.
+                        _cap_w = float(getattr(strat, "capital_weight", 0.0))
+                        if _cap_w <= 0.0:
+                            log.info(
+                                "GATED (unverified %s): %s %s @ %.5f — signal logged, no order",
+                                strat.__class__.__name__, sig.side.value, sig.symbol, sig.price,
+                            )
+                            ledger.record(
+                                side=sig.side.value, symbol=sig.symbol, strategy=sig.strategy,
+                                price=sig.price, sl=sig.sl, tp=sig.tp, lot_size=0.0,
+                                reason=sig.reason, mode="LIVE" if not cfg.demo else "DEMO",
+                                status="gated_unverified",
+                            )
+                            continue
+
                         if not cfg.demo:
-                            sig_lot = calculate_lot_size(sig, cfg)
+                            sig_lot = calculate_lot_size(sig, cfg, strat=strat)
+                            if _cap_w != 1.0:
+                                sig_lot = round(max(0.01, sig_lot * _cap_w), 2)
                             if approval.action == "resize":
                                 sig_lot = round(max(0.01, sig_lot * approval.factor), 2)
                                 log.info("Supervisor RESIZED lot %.2f -> %.2f: %s", sig_lot / approval.factor, sig_lot, approval.reason)
+                            if risk_config is not None:
+                                agent_mult = risk_config.global_multiplier * risk_config.symbol_multipliers.get(sig.symbol, 1.0)
+                                if abs(agent_mult - 1.0) > 1e-6:
+                                    new_lot = round(max(0.01, sig_lot * agent_mult), 2)
+                                    log.info(
+                                        "RiskAgent RESIZED lot %.2f -> %.2f (x%.2f) for %s",
+                                        sig_lot, new_lot, agent_mult, sig.symbol,
+                                    )
+                                    sig_lot = new_lot
                             cfg_copy = cfg.model_copy()
                             cfg_copy.lot_size = sig_lot
                             ex = Executor(cfg_copy)
@@ -714,9 +781,20 @@ def run() -> None:
                                     tg.notify_error(f"Order failed for {sig.symbol}: {result}")
                         else:
                             realized = paper.stats["realized_pnl_pips"] if paper else 0.0
-                            sig_lot = calculate_demo_lot_size(sig, cfg, realized)
+                            sig_lot = calculate_demo_lot_size(sig, cfg, realized, strat=strat)
+                            if _cap_w != 1.0:
+                                sig_lot = round(max(0.01, sig_lot * _cap_w), 2)
                             if approval.action == "resize":
                                 sig_lot = round(max(0.01, sig_lot * approval.factor), 2)
+                            if risk_config is not None:
+                                agent_mult = risk_config.global_multiplier * risk_config.symbol_multipliers.get(sig.symbol, 1.0)
+                                if abs(agent_mult - 1.0) > 1e-6:
+                                    new_lot = round(max(0.01, sig_lot * agent_mult), 2)
+                                    log.info(
+                                        "RiskAgent RESIZED demo lot %.2f -> %.2f (x%.2f) for %s",
+                                        sig_lot, new_lot, agent_mult, sig.symbol,
+                                    )
+                                    sig_lot = new_lot
                             if prop_guard:
                                 from forextrader.instruments import get_pip_size, pip_value_per_lot
                                 max_risk = prop_guard.max_risk_per_trade()
@@ -778,6 +856,7 @@ def run() -> None:
         if tg:
             tg.notify_shutdown()
             tg.close()
+        dd_breaker.close()
         ledger.close()
         log.info("Shutdown complete")
 

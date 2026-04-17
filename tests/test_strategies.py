@@ -3,7 +3,7 @@
 import pandas as pd
 import numpy as np
 
-from forextrader.strategies import EMACrossover, RSIMeanReversion, LondonBreakout, Side
+from forextrader.strategies import EMACrossover, RSIMeanReversion, Side
 
 
 def _make_df(prices: list[float], *, freq: str = "15min") -> pd.DataFrame:
@@ -51,9 +51,3 @@ def test_rsi_mean_reversion_needs_data():
     assert sig is None
 
 
-def test_london_breakout_wrong_hour():
-    strat = LondonBreakout()
-    prices = [1.1000 + i * 0.0001 for i in range(60)]
-    df = _make_df(prices, freq="15min")
-    sig = strat.analyze(df, "EURUSD")
-    assert sig is None

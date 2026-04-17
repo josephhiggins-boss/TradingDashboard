@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from forextrader import broker
-from forextrader.instruments import get_pip_size
+from forextrader.instruments import get_pip_size, pip_value_per_lot
 from forextrader.ledger import Ledger
 from forextrader.strategies import Side, Signal
 
@@ -264,6 +264,39 @@ class PaperTracker:
             "win_rate": (self._wins / max(self._wins + self._losses, 1)) * 100,
             "realized_pnl_pips": round(self._total_realized_pnl, 1),
         }
+
+    def mark_to_market_usd(self, starting_equity: float) -> float:
+        """Current book equity in USD: starting + realized + unrealized.
+
+        Realized USD is reconstructed from the ledger's closed trades using
+        each trade's stored lot_size and pnl-in-pips, then converted via
+        pip_value_per_lot(symbol). Unrealized USD is computed from the
+        tracker's open positions marked to the current bid/ask.
+        """
+        equity = float(starting_equity)
+
+        for row in self._ledger.closed_trades_for_equity():
+            sym = str(row["symbol"])
+            lot = float(row["lot_size"] or 0.0)
+            pnl_pips = float(row["pnl"] or 0.0)
+            partial_pips = float(row["realized_partial_pnl"] or 0.0)
+            pv = pip_value_per_lot(sym)
+            equity += pnl_pips * pv * lot
+            equity += partial_pips * pv  # partial_pips already lot-weighted at close-time
+
+        for pos in self._positions.values():
+            tick = broker.get_tick(pos.symbol)
+            if tick is None:
+                continue
+            bid, ask = tick["bid"], tick["ask"]
+            pnl_pips = pos.pnl_pips(bid, ask)
+            equity += pnl_pips * pip_value_per_lot(pos.symbol) * pos.lot_size
+
+        return equity
+
+    @property
+    def realized_pnl_pips(self) -> float:
+        return self._total_realized_pnl
 
     def unrealized_pnl(self) -> list[dict[str, Any]]:
         """Get unrealized P&L for all open positions."""

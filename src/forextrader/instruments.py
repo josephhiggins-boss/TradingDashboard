@@ -15,9 +15,23 @@ _TYPICAL_SPREADS: dict[str, float] = {
     "USDCHF": 1.8,
     "XAUUSD": 3.5,
     "XAGUSD": 3.0,
-    "BTCUSD": 25.0,
-    "ETHUSD": 15.0,
-    "SOLUSD": 1.5,  # via Binance Futures (SOL/USDT:USDT) — MTFPullback OOS PF=1.31
+    # Commodity transfer (2026-04-16). Dukascopy-level spreads; +0.5 slippage added
+    # by get_total_cost_pips. Calibrated against XAU's 3.5-pip methodology.
+    #   XPTUSD ~$2090, pip=0.10, Dukascopy $2-4/oz spread  → 30 pips.
+    #   WTIUSD ~$97,   pip=0.01, Dukascopy $0.03-0.05 spread → 4 pips.
+    #   CUUSD  ~$6.0,  pip=0.0001, Dukascopy $0.003-0.005/lb → 30 pips.
+    "XPTUSD": 30.0,
+    "WTIUSD": 4.0,
+    "CUUSD":  30.0,
+    # Crypto via Binance Futures: ad-valorem 0.04% taker × 2 (round-trip) of price.
+    # Conservative static estimates that cover typical price ranges:
+    #   BTCUSD ≈ $60k * 0.0008 = $48 ≈ 48 pips (pip=$1). Use 60 to cover $75k.
+    #   ETHUSD ≈ $3k  * 0.0008 = $2.4 ≈ 2.4 pips. Use 4 to cover $4500.
+    #   SOLUSD ≈ $150 * 0.0008 = $0.12 ≈ 0.12 pips. Use 0.3 to cover $300.
+    # See lessons in memory/project_forextrader.md re: ad-valorem fix 2026-04-14.
+    "BTCUSD": 60.0,
+    "ETHUSD": 4.0,
+    "SOLUSD": 0.3,
     "NAS100": 1.5,
     "US30": 2.0,
 }
@@ -49,6 +63,12 @@ def get_pip_size(symbol: str) -> float:
         return 0.10
     if "XAG" in s:
         return 0.010
+    if "XPT" in s:
+        return 0.10      # platinum ~$2090, 3 decimals (2089.169)
+    if "WTI" in s:
+        return 0.01      # crude oil ~$97, 3 decimals (97.505)
+    if s == "CUUSD":
+        return 0.0001    # copper ~$6/lb, 4 decimals (6.0069)
     if s in ("NAS100", "UK100", "US30", "DE40", "JP225"):
         return 1.0
     if "BTC" in s or "ETH" in s or "SOL" in s:
@@ -65,6 +85,12 @@ def get_contract_size(symbol: str) -> float:
         return 100.0       # 100 troy ounces
     if "XAG" in s:
         return 5000.0      # 5000 troy ounces
+    if "XPT" in s:
+        return 100.0       # 100 troy ounces (match XAU convention)
+    if "WTI" in s:
+        return 1000.0      # 1000 barrels (CME standard contract)
+    if s == "CUUSD":
+        return 25000.0     # 25,000 lb (CME HG standard contract)
     if s in ("NAS100", "UK100", "US30", "DE40", "JP225"):
         return 1.0         # 1 contract = 1 index point
     if "BTC" in s:
@@ -86,6 +112,12 @@ def pip_value_per_lot(symbol: str) -> float:
         return 10.0        # 100 oz * $0.10 pip
     if "XAG" in s:
         return 50.0        # 5000 oz * $0.01 pip
+    if "XPT" in s:
+        return 10.0        # 100 oz * $0.10 pip
+    if "WTI" in s:
+        return 10.0        # 1000 bbl * $0.01 pip
+    if s == "CUUSD":
+        return 2.5         # 25000 lb * $0.0001 pip
     if s == "NAS100":
         return 1.0         # $1 per point per contract
     if s in ("UK100", "DE40", "JP225"):
